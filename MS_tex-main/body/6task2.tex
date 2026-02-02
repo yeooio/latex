@@ -1,0 +1,248 @@
+% =========================
+% Task 2 (optimized rewrite)
+% =========================
+
+\section{Task 2: 比较不同投票合并机制的影响}
+
+\subsection{方法：周截面反事实审计与两类合并规则}
+
+基于 Task 1 得到的观众投票占比估计 $\hat V_{i,w}$，本任务在每个赛季的每一周构造\textbf{独立的周截面}，分别在两种合并规则下生成当周最终排序，并通过“事实--反事实”对照刻画机制差异对结果的结构性影响。之所以采用\textbf{周截面反事实审计}而非全赛季动态仿真，是因为一旦更换机制导致当周淘汰对象变化，后续周次的参赛集合与表现路径将发生连锁改变，而这些后续表现不可观测；若强行预测并滚动仿真，误差将被多次传播并削弱可解释性与可复现性。因此，我们将机制影响限定在“\emph{给定当周同一组参赛者与已观测表现}”这一可审计域内。
+
+\subsubsection*{输入、符号与周内标准化}
+
+对赛季 $s$、周次 $w$，记当周在场选手集合为 $\mathcal{N}_{s,w}$，人数 $N_{s,w}=|\mathcal{N}_{s,w}|$。令 $S^{raw}_{i,w}$ 为选手 $i$ 当周评委原始总分，$\hat V_{i,w}$ 为当周观众投票占比估计（$\sum_{i\in \mathcal{N}_{s,w}}\hat V_{i,w}=1$）。为消除周际尺度差异，将评委总分占比化：
+\begin{equation}
+S^{norm}_{i,w}=\frac{S^{raw}_{i,w}}{\sum_{j\in\mathcal{N}_{s,w}}S^{raw}_{j,w}}.
+\end{equation}
+
+定义降序名次算子 $\operatorname{rank}_{\downarrow}(\cdot)$（值越大名次越靠前，最大者名次为 1）：
+\begin{equation}
+R_{S,i,w}=\operatorname{rank}_{\downarrow}\!\big(S^{norm}_{i,w}\big),\qquad
+R_{V,i,w}=\operatorname{rank}_{\downarrow}\!\big(\hat V_{i,w}\big).
+\end{equation}
+并将名次映射为 Borda 积分（用于排名法）：
+\begin{equation}
+P(R_{i,w})=N_{s,w}-R_{i,w}+1.
+\end{equation}
+
+\subsubsection*{两类合并机制与最终名次生成}
+
+设评委权重 $\alpha\in[0,1]$，当周合成得分为 $T_{i,w}$。
+
+\paragraph{(i) 百分比加权法（Percentage Rule）}
+\begin{equation}
+T^{Perc}_{i,w}=\alpha\,S^{norm}_{i,w}+(1-\alpha)\,\hat V_{i,w}.
+\end{equation}
+
+\paragraph{(ii) 排名加权法（Rank / Weighted Borda Rule）}
+\begin{equation}
+T^{Rank}_{i,w}=\alpha\,P(R_{S,i,w})+(1-\alpha)\,P(R_{V,i,w}).
+\end{equation}
+
+对任一机制 $M\in\{Perc,Rank\}$，定义当周最终名次
+\begin{equation}
+R^{M}_{Final,i,w}=\operatorname{rank}_{\downarrow}\!\big(T^{M}_{i,w}\big).
+\end{equation}
+
+\subsection{结果一：机制偏向性审计（Bias Audit）}
+
+\subsubsection*{度量：最终排序对两类输入排序的对齐程度}
+
+我们用 Spearman 秩相关衡量最终排序分别对齐“观众排序”与“评委排序”的程度。对每个周截面 $w$，令
+$\mathbf{R}^{M}_{Final,w}=\{R^{M}_{Final,i,w}\}_{i\in\mathcal{N}_{s,w}}$，
+$\mathbf{R}_{V,w}=\{R_{V,i,w}\}_{i\in\mathcal{N}_{s,w}}$，
+$\mathbf{R}_{S,w}=\{R_{S,i,w}\}_{i\in\mathcal{N}_{s,w}}$，则
+\begin{equation}
+\rho^{(w)}_{fan}=\rho\!\left(\mathbf{R}^{M}_{Final,w},\mathbf{R}_{V,w}\right),\qquad
+\rho^{(w)}_{judge}=\rho\!\left(\mathbf{R}^{M}_{Final,w},\mathbf{R}_{S,w}\right).
+\end{equation}
+并在赛季内对周次取均值：
+\begin{equation}
+\overline{\rho}_{fan}=\mathbb{E}_w[\rho^{(w)}_{fan}],\qquad
+\overline{\rho}_{judge}=\mathbb{E}_w[\rho^{(w)}_{judge}].
+\end{equation}
+为形成对称的“偏向程度”刻画，引入观众权力指数
+\begin{equation}
+\Psi=\frac{\overline{\rho}_{fan}}{\overline{\rho}_{judge}},
+\end{equation}
+但由于该比值在分母接近 0 或符号变化时会被放大，本文将 $(\overline{\rho}_{fan},\overline{\rho}_{judge})$ 的结构性差异作为主结论依据，$\Psi$ 仅用于辅助描述。
+
+为便于比较，本节固定 $\alpha=0.5$ 作为对称基准。34 个赛季汇总统计见表~\ref{tab:bias-summary}，跨赛季分布见图~\ref{fig:bias-comparison}。
+
+\begin{table}[htbp]
+\centering
+\caption{两种合并机制的偏向性统计（34 个赛季汇总，$\alpha=0.5$）。}
+\label{tab:bias-summary}
+\begin{tabular}{lccccc}
+\toprule
+机制 & $\mathrm{mean}(\overline{\rho}_{fan})$ & $\mathrm{median}(\overline{\rho}_{fan})$
+& $\mathrm{mean}(\overline{\rho}_{judge})$ & $\mathrm{median}(\overline{\rho}_{judge})$
+& $\Psi$ 中位数 (IQR) \\
+\midrule
+Percentage & 0.042 & $-0.002$ & 0.658 & 0.677 & $-0.021$ \;([ $-0.146$, 0.117 ]) \\
+Rank       & 0.376 & 0.375    & 0.560 & 0.548 & 0.687 \;([ 0.532, 0.791 ]) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+从表~\ref{tab:bias-summary} 与图~\ref{fig:bias-comparison} 可见：\textbf{Rank 规则显著抬升} $\overline{\rho}_{fan}$（中位数约 0.375），同时仍保持中等 $\overline{\rho}_{judge}$；相对地，\textbf{Percentage 规则保持更高的评委一致性}（$\overline{\rho}_{judge}$ 中位数约 0.677），但对观众排序的对齐在 0 附近波动，表现为“强专业一致、弱民意响应”。这种差异具有跨赛季一致性：在 34 个赛季中，\textbf{32 个赛季}满足 $\Psi_{Perc}<\Psi_{Rank}$；且 Percentage 在 \textbf{27/34} 个赛季的 $\overline{\rho}_{judge}$ 更高，而仅在 \textbf{2/34} 个赛季的 $\overline{\rho}_{fan}$ 更高。总体而言，Rank 更倾向于将观众偏好稳定地嵌入最终排序，而 Percentage 更倾向于保留评委给出的“强度差异”（幅度信息）并据此形成更接近评委的结果。
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/task2/figure1_bias_comparison.pdf}
+\caption{两种合并机制的偏向性对比（$\alpha=0.5$）：(i) $\overline{\rho}_{fan}$ 分布；(ii) $\overline{\rho}_{judge}$ 分布；(iii) 偏向指标 $\Psi$ 的赛季分布/演化。}
+\label{fig:bias-comparison}
+\end{figure}
+
+\subsection{结果二：高分歧样本的反事实位移（Counterfactual Displacement）}
+
+\subsubsection*{分歧识别与位移定义}
+
+为在“评委--观众”意见冲突最强的区域进行压力测试，定义分歧度
+\begin{equation}
+\Omega_{i,w}=\big|R_{S,i,w}-R_{V,i,w}\big|.
+\end{equation}
+当 $\Omega_{i,w}>0.5\times N_{s,w}$ 时，将该选手--周记为\textbf{高争议样本}。在此基础上，另将题面点名的典型争议人物强制纳入核验子集，以保证对题面关切的可追踪性。
+
+对每个高争议样本，令 $R_{factual}$ 为其在事实机制下名次，$R_{counterfactual}$ 为切换到另一机制后的名次，定义反事实位移
+\begin{equation}
+\Delta R = R_{factual}-R_{counterfactual}.
+\end{equation}
+若“当周第一名归属”在切换机制后发生变化，则记为 \texttt{Outcome\_Flipped=True}，用于刻画最显著的结果层翻转。
+
+\subsubsection*{总体分布与典型样本}
+
+在 34 个赛季共识别 \textbf{834} 条高争议记录（其中事实机制为 Percentage 的 590 条、为 Rank 的 244 条）。总体上，第一名翻转比例为 \textbf{20.7\%}（173/834）；位移范围为 \textbf{[-9, 11]}，中位数为 0，四分位区间为 \textbf{[ -1, 2 ]}。图~\ref{fig:displacement} 显示 $\Delta R$ 在 0 附近高度集中但呈现长尾；且翻转样本更集中在远离 0 的区间，说明“冠军翻转”往往需要较大的名次扰动，仅有分歧并不足以必然改变第一名归属，竞争结构（领先优势与中间拥挤程度）在其中起关键作用。
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/task2/figure2_rank_displacement.pdf}
+\caption{高争议样本的名次位移分布与翻转标记：$\Delta R$ 的直方图/核密度展示长尾；箱线图对比 \texttt{Flipped} 与 \texttt{Not Flipped} 的位移尺度差异。}
+\label{fig:displacement}
+\end{figure}
+
+题面典型争议人物的核验子集统计见表~\ref{tab:controversy-cases}：这些人物均处于高分歧区域，个别周次机制切换可带来 6 名量级位移；但翻转率并不与 $\max|\Delta R|$ 线性对应，再次反映“分歧强度”与“结果翻转”之间存在结构性门槛。
+
+\begin{table}[htbp]
+\centering
+\caption{典型争议人物在高争议样本中的反事实位移统计。}
+\label{tab:controversy-cases}
+\begin{tabular}{lcccc}
+\toprule
+人物 & 涉及赛季 & 样本条数 & $\max|\Delta R|$ & 翻转率（\texttt{Outcome\_Flipped}） \\
+\midrule
+Jerry Rice        & 2           & 4  & 2 & 50.0\% \\
+Billy Ray Cyrus   & 4           & 3  & 6 & 33.3\% \\
+Bristol Palin     & 11, 15      & 10 & 6 & 0.0\% \\
+Bobby Bones       & 27          & 3  & 6 & 33.3\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{结果三：制度干预评估（Bottom-2 逻辑门）}
+
+将 Bottom-2 机制抽象为“合成排序先筛底部两名、再由评委进行技术过滤”的\textbf{逻辑门}。对任一合成机制得到的当周合成得分 $T_{i,w}$：
+\begin{enumerate}
+  \item 选取合成得分最低两名进入集合 $E_w$（Bottom-2）；
+  \item 评委在 $E_w$ 中淘汰技术分更低者：
+  \begin{equation}
+  \mathrm{Eliminated}_{w}=\arg\min_{i\in E_w}\big(S^{norm}_{i,w}\big).
+  \end{equation}
+\end{enumerate}
+若“自动淘汰”（合成得分最低者淘汰）与“逻辑门淘汰”不一致，则记为 \texttt{Rescue\_Action=True}，其比例刻画该干预对淘汰对象的系统性修正强度。
+
+在全部评估的 \textbf{261} 个周次中，\texttt{Rescue\_Action=True} 共 \textbf{75} 次，对应总体修正率
+\begin{equation}
+R_{rescue}=\frac{75}{261}\approx 28.7\%.
+\end{equation}
+按题面提示将后期赛季（赛季 $\ge 28$）视为可能引入该规则的区间：后期 56 个周次修正 18 次（\textbf{32.1\%}），前期 205 个周次修正率约 \textbf{27.8\%}。图~\ref{fig:rescue-rate} 表明修正率在多数赛季显著非零且在 0--50\% 区间波动，说明 Bottom-2 逻辑门在“末端拥挤”场景中常作为稳定的安全阀，使淘汰对技术表现更敏感，但同时也意味着它会以可观频率重写淘汰对象，属于强制度性干预。
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.95\linewidth]{figures/task2/figure3_rescue_rate.pdf}
+\caption{Bottom-2 逻辑门的赛季修正率：纵轴为 \texttt{Rescue\_Action} 占比，虚线为总体平均修正率 28.7\%。}
+\label{fig:rescue-rate}
+\end{figure}
+
+\subsection{结果四：多目标赛制推荐（NSGA-II）}
+
+\subsubsection*{参数化与目标函数}
+
+将赛制参数化为
+\begin{equation}
+\theta=(\alpha,\; M,\; I),
+\end{equation}
+其中 $\alpha\in[0,1]$ 为评委权重，$M\in\{Perc,Rank\}$ 为合并规则，$I\in\{0,1\}$ 表示是否启用 Bottom-2 逻辑门。为在“专业一致性”与“观众参与对齐”之间折中，构造两个最小化目标：
+\begin{align}
+f_1(\theta) &= \sum_{s,w}\sum_{i\in\mathcal{N}_{s,w}} \big|R^{M}_{Final,i,w}-R_{S,i,w}\big|
+\quad \text{(专业一致性损失)},\\
+f_2(\theta) &= 1-\rho\!\left(\mathbf{R}^{M}_{Final},\mathbf{R}_{V}\right)
+\quad \text{(参与对齐损失)}.
+\end{align}
+其中 $f_1$ 越小表示越贴近评委排序，$f_2$ 越小表示越贴近观众偏好（整体 Spearman 对齐更强）。
+
+\subsubsection*{帕累托前沿与拐点方案}
+
+采用 NSGA-II 搜索帕累托前沿（设置为中等规模种群与迭代代数，以保证计算代价与解集多样性之间平衡）。最终得到 \textbf{30} 个非支配解，其中 \textbf{25} 个为 Percentage、\textbf{5} 个为 Rank；仅 \textbf{2} 个解启用 Bottom-2（其余 28 个不启用）。在前沿上选择曲率拐点（Knee Point）作为推荐解：
+\begin{equation}
+M=\text{Percentage},\quad \alpha=0.4018,\quad I=\text{False},
+\end{equation}
+对应损失
+\begin{equation}
+f_1=4587,\qquad f_2=0.6721.
+\end{equation}
+如图~\ref{fig:pareto}，该拐点位于“进一步降低任一损失都将快速抬升另一损失”的区域：继续降低 $f_1$（更贴近评委）会显著牺牲参与对齐，继续降低 $f_2$（更贴近观众）也会快速拉大与评委排序的偏离。因此，$\alpha\approx 0.402$ 的中等偏低评委权重给出更具性价比的折中。另一方面，启用 Bottom-2 的非支配点数量很少且未呈现系统性优势，支持推荐 $I=\text{False}$，并将 Bottom-2 作为“强调专业口碑时的可选增强”而非默认配置。
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/task2/figure4_pareto_front.pdf}
+\caption{NSGA-II 帕累托前沿与拐点推荐方案：横轴为专业一致性损失 $f_1$，纵轴为参与对齐损失 $f_2$；不同标记区分合并机制与是否启用 Bottom-2，并突出显示推荐拐点。}
+\label{fig:pareto}
+\end{figure}
+
+\subsection{稳健性：观众投票估计扰动的敏感性}
+
+由于 $\hat V_{i,w}$ 来自 Task 1 的反演估计，我们对其施加比例扰动强度 $\alpha_{noise}$（对 $\hat V$ 进行乘性扰动并在周内重归一化），重复计算偏向指标 $\Psi$，以量化“偏向结论”对估计误差的敏感性。表~\ref{tab:sens} 汇总不同扰动强度下 $\Psi$ 的均值与 95\% 区间，图~\ref{fig:sensitivity} 给出区间带可视化。
+
+\begin{table}[htbp]
+\centering
+\caption{敏感性分析：$\hat V$ 扰动强度与偏向指标 $\Psi$ 的变化。}
+\label{tab:sens}
+\begin{tabular}{cccc}
+\toprule
+扰动强度 $\alpha_{noise}$ & $\psi\_mean$ & $\psi_{2.5\%}$ & $\psi_{97.5\%}$ \\
+\midrule
+0.00 & 0.228 & 0.228 & 0.228 \\
+0.02 & 0.298 & 0.005 & 0.383 \\
+0.05 & 0.503 & 0.227 & 0.646 \\
+0.08 & 0.751 & -0.785 & 1.618 \\
+0.10 & （均值不稳定） & -0.693 & 1.781 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+扰动增强将显著扩大 $\Psi$ 的不确定性区间；当 $\alpha_{noise}=0.10$ 时均值不稳定，这与比值指标在分母接近 0 或符号变化时被放大的性质一致。需要强调的是，本文关于\textbf{Percentage 更偏评委、Rank 更偏观众且更均衡}的主结论来自跨赛季/跨周次的相关性结构差异（表~\ref{tab:bias-summary} 与图~\ref{fig:bias-comparison}），并不依赖单一比值点估计，因此在合理扰动范围内保持稳定解释。
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.92\linewidth]{figures/task2/figure5_sensitivity_analysis.pdf}
+\caption{敏感性分析：扰动强度 $\alpha_{noise}$ 对偏向指标 $\Psi$ 的影响。折线为 $\psi\_mean$（在 0.10 处标注“均值不稳定”），阴影带为 95\% 区间 $[\psi_{2.5\%},\psi_{97.5\%}]$。}
+\label{fig:sensitivity}
+\end{figure}
+
+\subsection{小结：机制影响与赛制建议}
+
+综合周截面偏向审计、高分歧样本反事实位移、Bottom-2 逻辑门干预评估与 NSGA-II 多目标寻优，可得到以下结论：
+\begin{itemize}
+  \item \textbf{合并规则的系统偏向：}在 $\alpha=0.5$ 基准下，Percentage 显著更贴近评委排序而对观众排序响应弱；Rank 显著提升对观众偏好的对齐程度，并保持中等专业一致性（表~\ref{tab:bias-summary}，图~\ref{fig:bias-comparison}）。
+  \item \textbf{争议压力测试：}高分歧样本中约 20.7\% 在机制切换下改变“周内第一名”，且位移呈长尾，说明合并规则本身可成为争议结果的重要来源；但翻转需要跨越由竞争结构决定的门槛（图~\ref{fig:displacement}，表~\ref{tab:controversy-cases}）。
+  \item \textbf{Bottom-2 的制度性强度：}逻辑门在约 28.7\% 的周次改变淘汰对象，属于强干预；可作为强调技术口碑时的可选增强，但应明确其对淘汰决策的系统性修正幅度（图~\ref{fig:rescue-rate}）。
+  \item \textbf{推荐赛制参数：}多目标拐点建议采用 Percentage 且 $\alpha\approx 0.4018$、不启用 Bottom-2。该配置在专业一致性与参与对齐之间提供更具性价比的折中（图~\ref{fig:pareto}）。
+\end{itemize}
+
+% （可选）方法流程图建议：
+% Figure: Task 2 审计流程：数据准备（S^{raw}, \hat V, 在场集合）
+% → 两类机制生成当周排序 → 偏向审计（\bar{\rho}_{fan}, \bar{\rho}_{judge}）
+% → 高分歧筛选与反事实位移（\Delta R, Outcome\_Flipped）
+% → Bottom-2 逻辑门干预评估（Rescue\_Action）
+% → NSGA-II 多目标寻优与拐点推荐。

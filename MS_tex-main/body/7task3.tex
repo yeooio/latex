@@ -1,0 +1,194 @@
+% =========================
+% Task 3 (optimized)
+% =========================
+
+\section{Task 3: 评委评分与粉丝偏好的特征归因比较}
+\label{sec:task3}
+
+\subsection{目标与思路：在同一尺度上比较两套评价机制}
+Task 3 关注同一组选手在两类评价机制下的\textbf{特征归因是否一致}：一端为赛季终局的评委排名，另一端为 Task 1 反演得到的周度粉丝偏好。难点在于（i）粒度不一致（周 $\rightarrow$ 赛季），（ii）因变量分布差异（定序名次 vs 比例），（iii）Task 1 估计不确定性需要被抑制而非放大。
+
+为实现“对齐—可比—可检验”，我们采用\textbf{双源同构线性混合效应模型（DS-LMM）}：
+\begin{enumerate}
+  \item 将两端因变量均对齐到\textbf{赛季尺度}并做近似正态化；
+  \item 在\textbf{同一组自变量}下分别拟合评委端与粉丝端模型（含赛季随机截距）；
+  \item 对同名系数做 Wald-Z 差异检验，以判断该特征对两端影响是否存在统计意义的异质性。
+\end{enumerate}
+
+\subsection{赛季级对齐：两条可比因变量与统一标准化}
+\label{subsec:t3_alignment}
+
+\subsubsection*{轨道A：评委评价 $Y_{Judge}$ 的正态分位变换}
+评委端原始因变量为赛季最终名次 \texttt{placement}（1 为最好）。为避免将名次视为等距量，采用 Van der Waerden 正态分位变换，把定序信息映射到连续正态尺度：
+\begin{equation}
+Y_{Judge,i}=\Phi^{-1}\left(1-\frac{\text{placement}_i-0.5}{N_{season}}\right),
+\label{eq:vdw}
+\end{equation}
+其中 $\Phi^{-1}(\cdot)$ 为标准正态逆 CDF，$N_{season}$ 为该赛季选手数。
+
+\subsubsection*{轨道B：粉丝偏好 $Y_{Fan}$ 的赛季聚合与 Logit 展开}
+粉丝端来自 Task 1 的周度估计 $V_{i,w}$ 及其置信区间上下界。为将周度偏好汇聚为赛季尺度并抑制测量误差传播，我们使用置信区间宽度构造逆方差权重：
+\begin{equation}
+w_w=\frac{1}{CI_w^2},\quad CI_w = V_{Upper}-V_{Lower},
+\end{equation}
+并对选手 $i$ 的赛季粉丝偏好进行加权聚合：
+\begin{equation}
+\bar{V}_i=\frac{\sum_w w_w\cdot V_{i,w}}{\sum_w w_w}.
+\label{eq:ivw}
+\end{equation}
+为在比例空间上获得可回归的近似线性尺度，对 $\bar{V}_i$ 施加 Logit 变换：
+\begin{equation}
+Y_{Fan,raw}=\ln\left(\frac{\bar{V}_i}{1-\bar{V}_i}\right).
+\label{eq:logit}
+\end{equation}
+该处理保留“胜算（odds）”语义，并在赛季样本规模较大时可作为对成分约束的可行近似。
+
+\subsubsection*{统一尺度：双端因变量 Z-Score 标准化}
+为使两端回归系数可直接对比（单位为“标准差变化率”），分别对两端因变量进行 Z-Score 标准化：
+\begin{equation}
+Y^*_{Judge}=\text{ZScore}(Y_{Judge}),\quad
+Y^*_{Fan}=\text{ZScore}(Y_{Fan,raw}).
+\end{equation}
+
+图 \ref{fig:t3_flow} 总结了从原始数据到两条赛季级因变量的对齐流程（轨道B中逆方差权重使更“确定”的周度估计贡献更大，从而降低不确定性传播）。
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.98\linewidth]{figures/task3/figure1_process_flow.pdf}
+  \caption{粒度对齐与因变量构造流程（Track A：placement $\rightarrow Y_{Judge}$；Track B：周度粉丝偏好 $\rightarrow$ 逆方差加权聚合 $\rightarrow$ Logit $\rightarrow$ Z-Score）}
+  \label{fig:t3_flow}
+\end{figure}
+
+\subsection{DS-LMM：同构拟合与异质性检验}
+\label{subsec:t3_model}
+
+\subsubsection*{自变量与随机效应设定}
+固定效应包含：
+\begin{itemize}
+  \item \textbf{选手特征}：年龄 $Age$（连续）、行业 $Industry$（分类）、地区 $Region$（七大洲分类）；
+  \item \textbf{舞伴效应}：舞伴类别存在长尾。为控制自由度并避免过拟合，仅保留带队次数 $\ge 3$ 的舞伴为独立类别，其余合并为 \texttt{Partner\_Other}。
+\end{itemize}
+为吸收跨赛季的系统差异（基准漂移、强度变化等），引入\textbf{赛季随机截距}。
+
+\subsubsection*{双源同构线性混合模型}
+对评委端与粉丝端分别拟合同构 LMM。对任一轨道 $Y^*$：
+\begin{equation}
+Y^*_{i}=\beta_{0}
++\beta_{Age}\,Age_i
++\mathbf{\beta}_{Ind}\mathbf{X}_{Ind,i}
++\mathbf{\beta}_{Reg}\mathbf{X}_{Reg,i}
++\mathbf{\beta}_{Partner}\mathbf{X}_{Partner,i}
++u_{Season(i)}+\epsilon_i,
+\label{eq:dslmm}
+\end{equation}
+其中 $u_{Season}\sim N(0,\sigma^2_{Season})$，$\epsilon_i\sim N(0,\sigma^2)$。模型以 REML 估计以获得稳定的方差分量与固定效应。
+
+\subsubsection*{同名系数差异的 Wald-Z 检验}
+对每一对同名系数（评委端 $\hat{\beta}_k^{J}$、粉丝端 $\hat{\beta}_k^{F}$），构造：
+\begin{equation}
+Z_{diff}=\frac{\hat{\beta}_{k}^{J}-\hat{\beta}_{k}^{F}}{\sqrt{SE(\hat{\beta}_{k}^{J})^2+SE(\hat{\beta}_{k}^{F})^2}},
+\label{eq:wald}
+\end{equation}
+以 $|Z_{diff}|>1.96$（$p<0.05$）判定该因素存在机制异质性；否则判定两端一致。
+
+\subsection{结果与解释：一致性占主导}
+\label{subsec:t3_results}
+
+\subsubsection*{总体一致性：未检出显著异质性}
+在共同系数集合（含截距）上，共得到 68 个可比系数项；Wald-Z 检验未发现任何项满足 $|Z_{diff}|>1.96$，表明\textbf{可观测特征层面的机制差异不显著}。在 67 个非截距系数上，相关性为
+\[
+\text{Corr}(\beta^{J},\beta^{F})\approx 0.900,
+\]
+散点整体贴近 $y=x$（图 \ref{fig:t3_scatter}）。少量系数符号翻转未通过差异检验，更符合有限样本下标准误叠加导致的随机波动。
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.82\linewidth]{figures/task3/figure2_coefficient_scatter.pdf}
+  \caption{评委端系数 $\beta^{J}$ 与粉丝端系数 $\beta^{F}$ 的一致性散点图（含 $y=x$ 参考线与 Pearson 相关系数 $\approx 0.900$）}
+  \label{fig:t3_scatter}
+\end{figure}
+
+\subsubsection*{年龄效应：两端同向显著为负}
+年龄在两端均为稳定负向影响：
+\begin{itemize}
+  \item 评委端：$\beta^{J}_{Age}=-0.027549$，$SE=0.004018$（$p<0.001$）；
+  \item 粉丝端：$\beta^{F}_{Age}=-0.024385$，$SE=0.004289$（$p<0.001$）；
+  \item 异质性：$Z_{diff}=-0.538$（$p=0.590$），判定一致。
+\end{itemize}
+这意味着在控制行业、地区与舞伴并吸收赛季差异后，年龄每增加 1 岁，对赛季综合表现的边际影响约为 $0.02\sim 0.03$ 个标准差量级，且评委与粉丝对该趋势的响应一致。
+
+年龄效应的压力测试结果如图 \ref{fig:t3_age_robust}：舞伴阈值从 3 提高到 5 时，年龄系数几乎不变（变化率 $0.61\%$）；在使用区间边界作为输入时仍保持负向且显著，说明核心方向对设定不敏感。
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.86\linewidth]{figures/task3/figure3_Age_Coefficient_Robustness.pdf}
+  \caption{年龄系数在不同输入设定下的鲁棒性与灵敏度对比（Main、Threshold=5、Lower、Upper；变化率 $0.61\%$）}
+  \label{fig:t3_age_robust}
+\end{figure}
+
+\subsubsection*{舞伴效应：增益结构两端一致}
+舞伴效应在两端呈一致形态：资深舞伴系数整体偏正，体现其对训练与呈现的综合增益。图 \ref{fig:t3_partner} 给出 Top/Bottom 舞伴的相对效应对比（以 \texttt{Partner\_Other} 为基线中心化）：两端排序总体一致，未出现“粉丝端系统性偏离评委端”的结构证据。
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.92\linewidth]{figures/task3/figure4_Partner_Effects.pdf}
+  \caption{舞伴效应 Top/Bottom 对比（相对 \texttt{Partner\_Other} 为基线中心化；同时展示评委端与粉丝端的相对效应）}
+  \label{fig:t3_partner}
+\end{figure}
+
+\subsubsection*{行业与地区：单端显著可能存在，但不足以构成机制分裂}
+行业类别中，\texttt{Model} 在两端均显著为负，且差异检验不显著；粉丝端另有少数类别与地区项呈边际显著，但标准误较大且 $p_{diff}$ 不显著，更应视为“稀疏类别的线索”而非可确证的机制差异。
+
+表 \ref{tab:t3_key} 汇总若干代表性变量的两端归因与差异检验结果（三线表；用于展示一致性结构与稀疏项的不确定性特征）：
+\begin{table}[H]
+\centering
+\caption{关键变量的评委端/粉丝端归因与异质性检验（DS-LMM）}
+\label{tab:t3_key}
+\begin{tabular}{lrrrrrr}
+\toprule
+变量 & $\beta^{J}$ & $SE^{J}$ & $\beta^{F}$ & $SE^{F}$ & $Z_{diff}$ & $p_{diff}$\\
+\midrule
+Age & $-0.027549^{***}$ & 0.004018 & $-0.024385^{***}$ & 0.004289 & $-0.538$ & 0.590\\
+Industry: Model & $-0.862811^{***}$ & 0.249971 & $-0.927119^{***}$ & 0.273640 & $0.174$ & 0.862\\
+Industry: Radio Personality & $-0.675346$ & 0.486893 & $-1.049176^{*}$ & 0.520177 & $0.525$ & 0.600\\
+Region: Oceania & $1.740713$ & 1.343630 & $3.084425^{*}$ & 1.536053 & $-0.658$ & 0.510\\
+Partner: TopPro\_1 & $0.869301^{*}$ & 0.362993 & $0.808919^{\cdot}$ & 0.419745 & $0.109$ & 0.913\\
+Industry: Magician & $-1.886346^{*}$ & 0.909932 & $-1.211010$ & 0.974322 & $-0.507$ & 0.612\\
+\bottomrule
+\end{tabular}
+
+\vspace{2mm}
+\footnotesize 注：$p_{diff}$ 来自式\eqref{eq:wald} 的 Wald-Z 检验；$^{***}p<0.001$，$^{**}p<0.01$，$^{*}p<0.05$，$^{\cdot}p<0.10$（边缘显著）。舞伴名称在正文展示中采用匿名化标记以突出方法与结构结论。
+\end{table}
+
+\subsection{鲁棒性与数据一致性处理}
+\subsubsection*{阈值鲁棒性与区间边界灵敏度}
+我们进行两类压力测试以检验结论是否依赖于建模设定：
+\begin{itemize}
+  \item \textbf{阈值鲁棒性}：将“资深舞伴”保留条件由带队次数 $\ge 3$ 提高到 $\ge 5$，重拟粉丝端模型；
+  \item \textbf{边界灵敏度}：分别以周度估计区间的下界与上界作为输入，重复聚合—Logit—标准化—LMM 全流程。
+\end{itemize}
+表 \ref{tab:t3_robust} 显示：核心变量（如年龄）在上述设定变化下符号与显著性保持一致，且系数变化幅度很小。
+\begin{table}[H]
+\centering
+\caption{鲁棒性（阈值=5）与灵敏度（Lower/Upper）对比汇总（粉丝端）}
+\label{tab:t3_robust}
+\begin{tabular}{lrrrrr}
+\toprule
+变量 & Main & Threshold=5 & Lower Bound & Upper Bound & ChangeRate\\
+\midrule
+Age & $-0.024385^{***}$ & $-0.024237^{***}$ & $-0.018320^{***}$ & $-0.026262^{***}$ & 0.006057\\
+Region: Europe & 1.369432 & 1.360082 & 1.157134 & 1.415580 & 0.006828\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection*{一致性核查与异常剔除}
+在赛季级样本与周度估计对齐过程中，极少量个体出现非唯一映射（同一赛季信息无法与周度向量唯一匹配）。为避免引入结构性偏差，我们将该类样本从归因估计中剔除，并保留审计记录用于复现与复核。
+
+\subsection{局限性}
+尽管 DS-LMM 提供了清晰的对齐与可检验比较框架，仍存在：
+\begin{enumerate}
+  \item \textbf{线性可加限制}：难以捕捉非线性与交互（如“年龄$\times$顶级舞伴”）；
+  \item \textbf{稀疏类别不确定性}：小众行业/地区样本量偏小导致标准误较大；
+  \item \textbf{特征维度受限}：缺少动员能力、媒体曝光等潜在关键解释变量，行业标签仅为粗代理。
+\end{enumerate}
+
+\subsection{小结}
+通过赛季尺度对齐、同构 DS-LMM 拟合与 Wald-Z 差异检验，我们得到稳定结论：\textbf{在可观测特征层面（年龄、行业、地区、舞伴），评委评价与粉丝偏好未呈现统计意义的系统性分裂，整体机制同质}。因此，若后续在赛制合并与淘汰模拟中观察到差异，更可能来自\textbf{合并规则、周度波动与不确定性累积}，而非“特征驱动的偏好冲突”。

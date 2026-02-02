@@ -1,0 +1,116 @@
+\documentclass[11pt]{article}
+
+\usepackage[a4paper,margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage{amsmath}
+\usepackage{hyperref}
+
+% Compact layout to keep within 1--2 pages
+\setlist[itemize]{leftmargin=*,topsep=3pt,itemsep=2pt,parsep=0pt,partopsep=0pt}
+\setlist[enumerate]{leftmargin=*,topsep=3pt,itemsep=2pt,parsep=0pt,partopsep=0pt}
+\setlength{\parskip}{4pt}
+\setlength{\parindent}{0pt}
+\hypersetup{hidelinks}
+
+\begin{document}
+
+{\Large\bfseries Internal Email: Recommendations on Combining Judge Scores and Audience Votes in DWTS}\\
+{\normalsize\bfseries (Based on Our Replay Analysis and Robust Rule Design)}
+
+\vspace{6pt}
+\textbf{To:} DWTS Producers (Executive Producers / Showrunners)\\
+\textbf{Date:} 2026-02-02\\
+\textbf{Purpose:} To strike a more robust and explainable balance between ``technical credibility (judges)'' and ``audience engagement (votes)'', while reducing controversy risk in high-disagreement weeks.
+
+\vspace{6pt}
+\hrule
+\vspace{6pt}
+
+\section*{Key Takeaways}
+\begin{itemize}
+  \item \textbf{Main rule:} Recommend \textbf{Percentage (share-based weighted fusion)} with judge weight around \textbf{40\%} (our compromise recommendation: $\alpha\approx 0.4018$).
+  \item \textbf{Bottom-2:} Recommend \emph{not} using it as a routine ``override'' (our replays show it would rewrite eliminations in \textbf{28.7\%} of weeks).
+  \item \textbf{Robustness add-on (optional, as an ``insurance policy''):} To handle extreme uncertainty, consider a \textbf{low-frequency, auditable} safety valve.
+    \begin{itemize}
+      \item Recommended robust parameters: $(\alpha_0,\gamma,I)=(0.35,0.05,1)$.
+      \item Judges' weight adapts only mildly: $\alpha_{s,w}\in[0.35,0.40]$ (mean about 0.3796).
+      \item Safety-valve trigger rate: $1/261$ (about \textbf{0.38\%}); trigger threshold $Z_{th}=1.645$.
+    \end{itemize}
+\end{itemize}
+
+\vspace{2pt}
+\hrule
+\vspace{6pt}
+
+\section*{1) Background: Why a More Robust Fusion Rule Is Needed}
+\textbf{Bottom line:} in weeks where judges and audience strongly disagree, the fusion rule itself can change outcomes, so we should prioritize rules that are \emph{explainable, predictable, and auditable}.
+
+Based on our study of 34 seasons using weekly-slice replay and counterfactual comparisons, two key findings are:
+\begin{itemize}
+  \item In ``high-controversy weeks'' (834 samples), \textbf{switching the fusion mechanism flips the weekly winner 20.7\% of the time (173/834)}.
+  \item If Bottom-2 is treated as a routine procedure, \textbf{28.7\% (75/261)} of weeks would involve an intervention that ``rewrites elimination.''
+\end{itemize}
+
+\section*{2) How the Two Fusion Mechanisms Differ (Percentage vs Rank)}
+For communication purposes:
+\begin{itemize}
+  \item \textbf{Percentage:} weighted sum of \emph{shares}; overall it leans more toward the judge signal.
+  \item \textbf{Rank:} convert to \emph{rank points} and then weight; overall it leans more toward audience preference.
+\end{itemize}
+
+Under the baseline comparison at $\alpha=0.5$ (34 seasons):
+\begin{itemize}
+  \item \textbf{Percentage aligns more with judges:} median judge-alignment (within-season weekly mean Spearman) is about \textbf{0.677}; audience alignment is near 0 and more volatile.
+  \item \textbf{Rank aligns more with audiences:} median audience-alignment is about \textbf{0.375}, while still maintaining moderate judge-alignment (median about \textbf{0.548}).
+\end{itemize}
+
+\section*{3) Recommended Official Main Rule}
+\subsection*{3.1 Main Rule}
+Our Task~2 Pareto search yields the following compromise recommendation:
+\begin{itemize}
+  \item Mechanism: \textbf{Percentage}
+  \item Weight: \textbf{$\alpha\approx 0.4018$} (about 40\% judges / 60\% audience)
+  \item Bottom-2: \textbf{Off by default} ($I=\mathrm{False}$)
+\end{itemize}
+
+Suggested internal/external phrasing:
+\begin{itemize}
+  \item ``Judges are about 40\% to preserve technical credibility; the audience is about 60\% to preserve participation and representation.''
+  \item ``Keep the rule stable and predictable; avoid frequent `exception overrides'.''
+\end{itemize}
+
+\subsection*{3.2 If Bottom-2 Must Be Kept: How to Avoid an `Opaque Override' Perception}
+We recommend shifting it from a ``routine rescue mechanism'' to a ``low-frequency insurance policy,'' with three design points:
+\begin{itemize}
+  \item \textbf{Only act within Bottom-2:} swap the two Bottom-2 positions only; leave all other ranks unchanged.
+  \item \textbf{Publish the threshold:} use a clear threshold like $Z_{th}=1.645$ (one-sided 95\%) and specify trigger conditions.
+  \item \textbf{Publish end-of-season stats:} report trigger counts/rates each season; target $<1\%$ (our replay shows 0.38\%).
+\end{itemize}
+
+\section*{4) Additional Finding: Judges and Audiences Are Not Necessarily `Fundamentally Opposed'}
+Our study tests whether judges and audiences systematically diverge in feature-driven preferences. On the observed feature set (age, industry, region, partner category):
+\begin{itemize}
+  \item \textbf{No statistically significant coefficient-level divergence is detected} (none of 68 terms satisfy $|Z_{diff}|>1.96$); coefficient correlation is about \textbf{0.900}.
+\end{itemize}
+
+Implication: part of the conflict is more plausibly driven by \textbf{rule amplification + weekly noise/uncertainty}, rather than completely opposing preferences.
+
+\section*{5) Risk Notes}
+\begin{itemize}
+  \item High-disagreement weeks are especially sensitive: in the high-controversy sample, mechanism switching corresponds to a \textbf{20.7\%} winner-flip rate, so we should prioritize ``explainable and predictable.''
+  \item If Bottom-2 becomes routine, it becomes high-frequency intervention: our replay rate is \textbf{28.7\%}, which may weaken trust in voting.
+  \item Adaptation should remain mild: recommended $\alpha_{s,w}$ moves only within 0.35--0.40.
+\end{itemize}
+
+\section*{6) Recommendation Summary}
+Recommend adopting \textbf{Percentage} as the main rule with judge weight at \textbf{about 40\%}, and keeping \textbf{Bottom-2 overrides off by default}. If extreme uncertainty is a concern, add a \textbf{public-threshold, Bottom-2-only safety valve with $<1\%$ trigger frequency} (about 0.38\% in our replay).
+
+\vspace{6pt}
+---\\
+(Based on our study: weekly-slice replay, counterfactual comparisons, and robust rule design)
+
+\end{document}

@@ -1,0 +1,33 @@
+\section{Introduction}
+
+\subsection{Background}
+
+\textit{Dancing with the Stars} (DWTS) is a long-running U.S. televised dance competition in which celebrities are paired with professional dancers and face weekly eliminations until a champion is determined. Results are jointly determined by \textbf{judges' scores} and \textbf{audience votes}, aiming to balance technical merit with popular preference.
+
+Over the show's history, the aggregation rule that combines judges' scores and audience votes has been revised multiple times, often accompanied by controversy. In several seasons, contestants with consistently low judges' scores still placed highly---or even won---due to strong audience support. These outcomes suggest that the aggregation mechanism can substantially reshape rankings, raising concerns about \textbf{fairness} and \textbf{reasonableness}\cite{jain1984}. Accordingly, producers have adopted different voting rules across seasons and introduced new elimination procedures.
+
+With the show's long-run accumulation, multi-season and multi-week records of judges' scores and contestant attributes are available. Although the audience vote totals are not publicly disclosed, these data provide a basis to quantify the relative influence of judges and viewers and to evaluate how alternative aggregation rules would affect competition outcomes.
+
+\subsection{Problem Statement}
+
+Using DWTS historical data\cite{comap2026}, we model judges' scoring, audience voting, and their aggregation, and address four tasks:
+
+\begin{enumerate}
+    \item \textbf{Task 1: Inferring audience voting.}\\
+    Using information such as judges' scores and observed eliminations, we estimate audience voting behavior and assess how well the inferred votes explain the realized elimination outcomes.
+    \item \textbf{Task 2: Comparing aggregation mechanisms.}\\
+    We compare voting rules historically used to combine judges' scores with audience votes. Applying each rule consistently to the same historical data, we quantify how outcomes change, with emphasis on weeks where judges and audiences disagree.
+    \item \textbf{Task 3: Explaining performance via contestant and partner characteristics.}\\
+    Incorporating attributes of celebrities and their professional partners, we analyze how these features relate to competition outcomes and whether they affect judges' scores and audience votes differently.
+    \item \textbf{Task 4: Designing an improved voting and elimination system.}\\
+    Building on the above analyses, we propose a more reasonable (or otherwise more compelling) mechanism and evaluate its potential effects to support producer decision-making.\cite{raiffa1968}
+\end{enumerate}
+
+\newpage
+\subsection{Our Work}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.96\linewidth]{figures/Frame.pdf}
+\end{figure}
+\FloatBarrier

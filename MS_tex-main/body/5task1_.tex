@@ -1,0 +1,215 @@
+% =========================
+% Task 1 (rewritten & condensed)
+% =========================
+
+\section{Task 1: 反推观众投票分布}
+
+\subsection{数据重构与周切片约束}
+
+观众投票在数据集中不可观测。我们将原始宽表重构为“选手--周”长表，并把评委评分与淘汰事件统一到周尺度；随后在每个周切片上，用“真实淘汰结果”构造可检验的逻辑约束，从而为投票反演提供边界条件。
+
+\subsubsection*{在场状态与周内集合}
+记选手 $i$ 在第 $w$ 周的评委评分总和为
+\[
+\mathrm{JudgeSum}_{i,w}.
+\]
+数据约定：选手出局后后续周评分记为 $0$。据此定义在场状态
+\[
+\mathrm{active}_{i,w}=
+\begin{cases}
+1, & \mathrm{JudgeSum}_{i,w}>0,\\
+0, & \mathrm{JudgeSum}_{i,w}=0.
+\end{cases}
+\]
+并令
+\[
+A_w=\{\, i \mid \mathrm{active}_{i,w}=1 \,\},\qquad N_w=|A_w|
+\]
+分别表示第 $w$ 周仍在场的选手集合及规模。该定义仅依赖数值评分，避免引入不稳定的文本规则。
+
+\subsubsection*{跨赛季一致的评委端表示}
+为兼容不同赛季合成规则，我们从 $\mathrm{JudgeSum}_{i,w}$ 构造两类评委输入，并按赛制切换使用：
+\paragraph{百分比制（Season 3--27）}
+\[
+\mathrm{JudgePercent}_{i,w}
+=
+\frac{\mathrm{JudgeSum}_{i,w}}{\sum_{k\in A_w}\mathrm{JudgeSum}_{k,w}}.
+\]
+\paragraph{排名制（Season 1--2 及 Season 28 以后）}
+\[
+\mathrm{JudgeRank}_{i,w}
+=
+\mathrm{DenseRank}\!\left(\mathrm{JudgeSum}_{i,w}\,\middle|\, i\in A_w\right),
+\quad (\text{descending}),
+\]
+数值越小表示评委评分越高，并列采用 Dense Rank。
+
+\subsubsection*{周切片可观测量}
+对赛季 $s$ 的第 $w$ 周，我们使用下列可观测量形成约束集：
+\begin{itemize}
+  \item 评委端：$\mathrm{JudgePercent}_{i,w}$（百分比制）或 $\mathrm{JudgeRank}_{i,w}$（排名制）；
+  \item 淘汰集合：$E_w\subseteq A_w$（当周被淘汰选手集合）；
+  \item 决赛/零淘汰等特殊周：用赛季最终名次 $P_{i,s}$ 提供周内相对强弱的顺序信息。
+\end{itemize}
+除赛制规则与上述直接观测量外，不额外假设投票偏好结构。
+
+% ==========================================================
+\subsection{GLBI：基于逻辑边界的反演框架}
+
+GLBI（Generalized Logic Boundary Inversion）的做法是：在每个周切片上，对观众投票占比进行单纯形采样；将样本与评委端按赛制合成得到“综合表现”；再以真实淘汰结果作为逻辑边界过滤样本，保留所有能够复现该周淘汰逻辑的投票结构。由可行样本集合同时导出点估计与不确定性区间。
+
+\subsubsection*{投票变量与采样空间}
+设选手 $i$ 在第 $w$ 周获得的观众投票占比为 $V_{i,w}$，定义
+\[
+\vec{V}_w=(V_{i,w})_{i\in A_w},\qquad
+\sum_{i\in A_w}V_{i,w}=1,\quad V_{i,w}\ge 0,
+\]
+即 $\vec{V}_w$ 位于 $N_w$ 维单位单纯形。我们在单纯形上进行非信息采样（均匀覆盖），每周固定采样次数
+\[
+N=100{,}000,
+\]
+以保证周际可比的覆盖度与分辨率。
+
+\subsubsection*{评委--观众合成（按赛季切换）}
+\paragraph{百分比制（Season 3--27）}
+\[
+T_{i,w}=\mathrm{JudgePercent}_{i,w}+V_{i,w}.
+\]
+综合得分最低者（或最低集合）对应当周淘汰。
+\paragraph{排名制（Season 1--2 及 Season 28 以后）}
+在 $A_w$ 内分别对评委与观众投票排序得到
+\[
+\mathrm{Rank}^{\text{judge}}_{i,w},\quad \mathrm{Rank}^{\text{fan}}_{i,w},
+\]
+并定义综合排名和
+\[
+\mathrm{RankSum}_{i,w}
+=
+\mathrm{Rank}^{\text{judge}}_{i,w}
++
+\mathrm{Rank}^{\text{fan}}_{i,w},
+\]
+综合排名和最大者视为当周综合表现最差者；并列均采用 Dense Rank。
+
+\subsubsection*{逻辑过滤与周可行解集}
+对每个采样样本 $\vec{V}_w$，按赛制合成后与真实淘汰结果一致性检验，并按周机制施加对应逻辑约束：
+\begin{itemize}
+  \item \textbf{Single（单人淘汰）}：实际淘汰者为综合最差者；
+  \item \textbf{Multi（多人淘汰）}：所有被淘汰者整体劣于所有未淘汰者（组间严格比较）；
+  \item \textbf{Bottom-2（末二裁决）}：实际淘汰者必须落入“综合末两位”集合；
+  \item \textbf{Rank/Finale（决赛/零淘汰）}：用 $P_{i,s}$ 构造周内顺序约束以限定相对强弱。
+\end{itemize}
+通过过滤的样本集合定义为第 $w$ 周可行解集 $\Omega_w$，其含义为“在当前评委输入与赛制下，能够解释真实淘汰的观众投票结构集合”。
+
+\subsubsection*{输出：点估计与区间}
+对每位选手 $i$，基于 $\Omega_w$ 中 $\{V_{i,w}\}$ 的经验分布给出：
+\begin{itemize}
+  \item 点估计：样本均值 $\widehat V_{i,w}$；
+  \item 不确定性区间：分位区间 $[V^{\mathrm{Lower}}_{i,w},V^{\mathrm{Upper}}_{i,w}]$。
+\end{itemize}
+该周级输出用于 Task 2 的反事实审计，并在 Task 3 聚合为赛季尺度的粉丝偏好刻画。
+
+% ==========================================================
+\subsection{反演结果评估：一致性、确定性与机制差异}
+
+\subsubsection*{覆盖规模}
+在 34 个赛季的周切片上实施 GLBI，得到 261 个有效周切片的反演结果，共形成 2251 条“选手--周”投票统计记录；少量周次（多为决赛或零淘汰结构）因缺乏构造顺序约束的必要信息而跳过。表~\ref{tab:task1_coverage_opt} 汇总规模与机制分布。
+
+\begin{table}[htbp]
+\centering
+\caption{Task 1 反演规模与周机制概览}
+\label{tab:task1_coverage_opt}
+\begin{tabular}{lcc}
+\toprule
+统计项 & 数值 & 说明 \\
+\midrule
+覆盖赛季数 & 34 & Season 1--34 \\
+有效周切片数 & 261 & 完成反演与逻辑过滤的周数 \\
+跳过周切片数 & 25 & 多为决赛/零淘汰等信息不足周 \\
+选手--周记录数 & 2251 & 含 $\widehat V$ 与区间估计 \\
+每周采样次数 $N$ & 100{,}000 & 单纯形采样 \\
+周机制分布（周粒度） & Single=166,\ Multi=40,\ Bottom-2=44,\ Rank=11 & 按当周淘汰结构分类 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection*{一致性：可行解占比}
+一致性衡量“有多大比例的投票结构可复现真实淘汰”。定义周一致性得分
+\[
+K_w=\frac{|\Omega_w|}{N}.
+\]
+在全部 261 个有效周切片上均有 $K_w>0$，说明每个纳入周次都存在至少一组观众投票分布可与评委输入共同解释真实淘汰，从而验证框架的逻辑可行性。
+
+同时 $K_w$ 周际差异显著：均值 0.216，中位数 0.202，四分位区间 $[0.128,\,0.288]$，最小值 0.001，最大值 0.717。图~\ref{fig:consistency_dist_opt} 展示 $K_w$ 的分布，并以经验阈值 $K_w=0.05$ 与 $K_w=0.10$ 标记低一致性周：$K_w<0.05$ 的周次占 6.90\%，$K_w<0.10$ 的周次占 18.01\%。低一致性意味着在既定赛制与评委输入下，可解释淘汰的投票结构更“窄”，系统对投票分配更敏感。
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.86\linewidth]{figures/task1/1.pdf}
+\caption{周一致性得分 $K_w$ 的分布（核密度估计；虚线为 $K_w=0.05$ 与 $K_w=0.10$ 阈值，用于标记低一致性周次）。}
+\label{fig:consistency_dist_opt}
+\end{figure}
+
+\subsubsection*{确定性：可行域收缩强度}
+一致性回答“能否解释”，确定性进一步刻画“解释得有多唯一”。选手层面用区间宽度的离散度衡量不确定性，并以四分位距定义确定性强度：
+\[
+C_{i,w}=\frac{1}{\mathrm{IQR}(V_{i,w})}.
+\]
+周层面汇总为
+\[
+\mathrm{Avg\_Certainty}_w=\frac{1}{|A_w|}\sum_{i\in A_w}C_{i,w},\quad
+\mathrm{Min\_Certainty}_w=\min_{i\in A_w}C_{i,w},\quad
+\mathrm{Max\_Certainty}_w=\max_{i\in A_w}C_{i,w},
+\]
+并定义平均区间宽度
+\[
+\overline{W}_w=\frac{1}{|A_w|}\sum_{i\in A_w}\bigl(V^{\mathrm{Upper}}_{i,w}-V^{\mathrm{Lower}}_{i,w}\bigr).
+\]
+图~\ref{fig:certainty_width_opt} 显示 $\mathrm{Avg\_Certainty}_w$ 与 $\overline{W}_w$ 显著负相关（Pearson $\rho=-0.896$），且周平均确定性中位数为 12.15：当逻辑边界施加更强的相对顺序/组间约束时，可行域更集中、区间更窄，从而确定性更高。
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.93\linewidth]{figures/task1/figure2_certainty_vs_width.pdf}
+\caption{周平均确定性 $\mathrm{Avg\_Certainty}_w$ 与平均区间宽度 $\overline{W}_w$ 的关系（按周机制分组；$\rho=-0.896$；$\mathrm{Avg\_Certainty}$ 中位数为 12.15）。}
+\label{fig:certainty_width_opt}
+\end{figure}
+
+\subsubsection*{机制差异的结构解释}
+不同周机制通过改变需要满足的相对顺序关系，同时影响可行域大小（$K_w$）与收缩强度（确定性）：
+\begin{itemize}
+  \item \textbf{Multi} 需要更强的组间严格比较，通常对应较小 $K_w$ 但更高确定性；
+  \item \textbf{Bottom-2} 仅要求淘汰者落入末两位集合，较易满足一致性，但更难锁定具体份额；
+  \item \textbf{Single} 多介于两者之间；
+  \item \textbf{Rank/Finale} 依赖 $P_{i,s}$ 提供额外顺序信息，因而对该信息的可用性更敏感。
+\end{itemize}
+图~\ref{fig:mechanism_box_opt} 分别对比各机制下 $K_w$ 与 $\mathrm{Avg\_Certainty}_w$ 的分布（并标注样本量）：Multi 更偏向“低一致性+高确定性”，Bottom-2 更偏向“高一致性+较低确定性”；Rank 样本量较小（$n=11$），需结合样本量谨慎解读。
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.92\linewidth]{figures/task1/Figure3_Consistency_Certainty.pdf}
+\caption{不同周机制下的一致性 $K_w$ 与平均确定性 $\mathrm{Avg\_Certainty}_w$ 分布对比（Multi $n=40$，Single $n=166$，Bottom-2 $n=44$，Rank $n=11$）。}
+\label{fig:mechanism_box_opt}
+\end{figure}
+
+% ==========================================================
+\subsection{稳健性检验与本任务输出}
+
+\subsubsection*{输入微扰下的稳定性}
+在不改变赛制与逻辑过滤结构的前提下，我们对评委输入施加最高 5\% 的相对噪声扰动并重复反演，跟踪稳健性指数 $\Psi$、其置信区间及离散度。结果显示：在可操作扰动范围内，反演输出保持稳定结构（表~\ref{tab:robustness_summary_opt}）。
+
+\begin{table}[htbp]
+\centering
+\caption{稳健性检验关键统计量（汇总）}
+\label{tab:robustness_summary_opt}
+\begin{tabular}{lcc}
+\toprule
+指标 & 观测范围（或下界） & 含义 \\
+\midrule
+$\Psi$ 的 95\% CI 下界 & $>1.010$ & 微扰不导致结构性翻转 \\
+$CV(\Psi)$ & $0.3\%\sim0.5\%$ & 重复扰动下波动极小 \\
+灵敏度指数 & $0.54\downarrow 0.24$ & 噪声增强时边际敏感度衰减 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection*{小结（供后续任务调用）}
+GLBI 通过“单纯形采样 + 赛制合成 + 淘汰逻辑过滤”在周内构造可行解集 $\Omega_w$，并据此输出观众投票占比的点估计 $\widehat V_{i,w}$ 与不确定性区间。实证上所有有效周切片均满足 $K_w>0$；低一致性周次占比不高但客观存在，提示部分周结构对投票分配更敏感。确定性指标与区间宽度呈强负相关，且能区分不同周机制下“可行域大小—收缩强度”的系统差异。上述周级与选手级输出作为 Task 2 反事实比较与 Task 3 偏好归因的统一输入。

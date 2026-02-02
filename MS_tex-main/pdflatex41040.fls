@@ -1,0 +1,5 @@
+PWD D:/MS_tex-main/MS_tex-main
+INPUT d:/latex/texlive/2025/texmf.cnf
+INPUT d:/latex/texlive/2025/texmf-dist/web2c/texmf.cnf
+INPUT d:/latex/texlive/2025/texmf-var/web2c/pdftex/pdflatex.fmt
+INPUT 202601510.tex

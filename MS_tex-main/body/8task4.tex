@@ -1,0 +1,258 @@
+% =========================
+% Task 4 (optimized)
+% 需要的宏包（通常已在总导言区包含）：
+% \usepackage{graphicx}
+% \usepackage{booktabs}
+% =========================
+
+\section{Task 4: 赛制推荐：面向不确定性的稳健合并与“定向安全阀”}
+\label{sec:task4}
+
+\subsection{目标与思路：在既有框架上引入“稳健”与“低频纠偏”}
+
+我们沿用 Task 1--3 已建立的主框架：\emph{份额归一化 + 加权合成 + 横截面审计 + 多目标择优}，并仅增加两个“最小增量”模块，使赛制同时满足三点：\textbf{可解释}（每一步由可观测量定义）、\textbf{可复现}（规则确定且参数有限）、\textbf{对投票端不确定性稳健}（以区间情景而非单点回测评估制度）。
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.96\linewidth]{figures/task4/figure4-0_workflow.pdf}
+\caption{\textbf{Figure T4-0: Task 4 规则管线示意。}输入为 $(S_{J,i,w},\hat V_{i,w},[V^L,V^U],c_w)$，经“情景归一化 $\rightarrow$ 自适应加权合成 $\rightarrow$（可选）定向安全阀 $\rightarrow$ 名次生成”，并在横截面审计框架下计算两目标 $(J_1,J_2)$，最终执行帕累托筛选与 Kneedle 拐点推荐。}
+\label{fig:t4_workflow}
+\end{figure}
+
+如图 \ref{fig:t4_workflow}，两项增量分别为：
+\begin{enumerate}
+  \item \textbf{自适应权重：}用 Task 1 产生的周置信度 $c_w$ 对评委权重做小幅校准，将“投票越不确定，越依赖评委”的治理直觉制度化；
+  \item \textbf{定向安全阀：}将“Bottom-2 评委救援”从高频自由裁量改写为\emph{低频、可触发且裁决确定}的例外条款，仅在出现“明显强者落入 Bottom-2”的黑天鹅信号时介入。
+\end{enumerate}
+
+\subsection{周切片与份额归一化：统一量纲保证可比}
+
+以赛季 $s$ 的第 $w$ 周为一个周切片。记当周仍在场选手集合为 $A_w$，规模 $N_w=|A_w|$。评委端原始打分汇总为 $\mathrm{JudgeSum}_{i,w}$，并标准化为当周评委\textbf{份额}：
+\begin{equation}
+S_{J,i,w}=\frac{\mathrm{JudgeSum}_{i,w}}{\sum_{k\in A_w}\mathrm{JudgeSum}_{k,w}},\quad i\in A_w.
+\label{eq:judge_share_t4}
+\end{equation}
+
+粉丝端来自 Task 1 的投票份额点估计与区间。为显式携带不确定性，我们构造三种情景 $q\in\{0,L,U\}$：
+\[
+V^{(0)}_{i,w}=\hat V_{i,w},\qquad V^{(L)}_{i,w}=V^L_{i,w},\qquad V^{(U)}_{i,w}=V^U_{i,w},
+\]
+并在周内再归一化为份额：
+\begin{equation}
+\tilde V^{(q)}_{i,w}=\frac{V^{(q)}_{i,w}}{\sum_{k\in A_w}V^{(q)}_{k,w}},\quad i\in A_w.
+\label{eq:fan_share_norm_t4}
+\end{equation}
+式 \eqref{eq:judge_share_t4}--\eqref{eq:fan_share_norm_t4} 将两端信息置于同一“份额”量纲，为跨周/跨季的制度比较提供统一基准。
+
+\subsection{常态合成与自适应权重：把不确定性转化为治理信号}
+
+\subsubsection{常态合成（Percentage Rule）}
+在任一情景 $q$ 下，当周合成得分定义为评委份额与投票份额的凸组合：
+\begin{equation}
+\mathrm{Score}^{(q)}_{i,w}(\alpha_w)=\alpha_w\,S_{J,i,w}+(1-\alpha_w)\,\tilde V^{(q)}_{i,w}.
+\label{eq:score_rule_t4}
+\end{equation}
+由 $\mathrm{Score}^{(q)}_{i,w}$ 从高到低生成最终名次 $R^{(q)}_{F,i,w}$（1 为最好）。
+
+\subsubsection{自适应权重（最小扩展）}
+我们不引入额外噪声假设，而直接使用 Task 1 提供的周置信度 $c_w$ 修正评委权重。以 $\alpha_0$ 为全局基准，定义：
+\begin{equation}
+\alpha_w=\mathrm{clip}\bigl(\alpha_0+\gamma(1-c_w),\,0,\,1\bigr),
+\label{eq:alpha_adapt_t4}
+\end{equation}
+其中 $\gamma\ge 0$ 控制校准幅度。该形式具有两点关键性质：其一，$c_w$ 越低（投票端越不稳定），$\alpha_w$ 越大（更依赖评委）；其二，$\gamma$ 可将调整幅度约束为“温和回退”，避免制度随周剧烈摇摆。
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.92\linewidth]{figures/task4/figure4-2_alpha_confidence.pdf}
+\caption{\textbf{Figure T4-1: 自适应权重对不确定性的响应。}横轴为周置信度 $c_w$，纵轴为 $\alpha_w$。在推荐参数下，$\alpha_w$ 仅在窄区间内小幅变化：低置信度周提高评委权重，高置信度周回归基准。}
+\label{fig:t4_alpha}
+\end{figure}
+
+\subsection{定向安全阀：低频、可复现的“异常强者保护”}
+
+常态合成已可覆盖多数周切片；安全阀仅用于控制“规则可能错杀明显强者”的小概率高风险事件。为避免自由裁量，我们将其写成\textbf{触发条件 + 固定裁决}的确定控制律。
+
+\subsubsection{Bottom-2 与历史锚点}
+在给定 $(\alpha_w,q)$ 下，按 $\mathrm{Score}^{(q)}_{i,w}$ 从低到高选出 Bottom-2：
+\[
+B_w^{(q)}(\alpha_w)=\text{Bottom-2 of }\{\mathrm{Score}^{(q)}_{i,w}\}_{i\in A_w}.
+\]
+为度量“强者”仅使用当周之前的真实信息，定义评委份额的累计移动均值（历史锚点）：
+\begin{equation}
+CMA_{i,w}=\frac{1}{w}\sum_{\tau=1}^{w}S_{J,i,\tau},\quad i\in A_w.
+\label{eq:cma_t4}
+\end{equation}
+
+令安全区集合为剔除 Bottom-2 后其余选手：
+\[
+\mathcal S_w^{(q)}=A_w\setminus B_w^{(q)}(\alpha_w),
+\]
+并计算其均值与平滑标准差：
+\[
+\mu_w=\frac{1}{|\mathcal S_w^{(q)}|}\sum_{i\in \mathcal S_w^{(q)}}CMA_{i,w},\qquad
+\hat\sigma_w=\sqrt{\frac{1}{|\mathcal S_w^{(q)}|}\sum_{i\in \mathcal S_w^{(q)}}(CMA_{i,w}-\mu_w)^2+\varepsilon},
+\]
+其中 $\varepsilon=10^{-4}$ 仅用于数值稳定。定义风险 Z-score：
+\begin{equation}
+Z_{i,w}=\frac{CMA_{i,w}-\mu_w}{\hat\sigma_w}.
+\label{eq:zscore_t4}
+\end{equation}
+当 $Z_{i,w}$ 显著为正时，表示该选手在“历史评委表现”上显著强于当周安全区平均水平。阈值取单侧 95\% 的 $Z_{th}=1.645$，用于识别黑天鹅风险信号。
+
+\subsubsection{触发与裁决（确定控制律）}
+设 $I\in\{0,1\}$ 表示是否启用安全阀：
+\begin{itemize}
+  \item $I=0$：永不触发，直接淘汰 $\mathrm{Score}$ 最低者；
+  \item $I=1$：当且仅当 Bottom-2 中存在 $Z_{i,w}>Z_{th}$ 的选手时触发；否则保持常态合成。
+\end{itemize}
+一旦触发，为保证可复现，裁决规则固定为：在 Bottom-2 内淘汰评委份额更低者
+\begin{equation}
+\mathrm{Elim}_w=\arg\min_{i\in B_w^{(q)}(\alpha_w)}S_{J,i,w}.
+\label{eq:elim_rule_t4}
+\end{equation}
+因此安全阀的制度定位是\textbf{低频例外条款}：只在“异常强者误入 Bottom-2”时介入，且介入方式完全确定。
+
+\subsection{两目标与鲁棒聚合：用区间情景替代单点回测}
+
+记参数 $\theta=(\alpha_0,\gamma,I)$。在每个情景 $q\in\{0,L,U\}$ 下先计算两项目标，再做鲁棒聚合得到 $(\tilde J_1,\tilde J_2)$，以实现“对投票区间不确定性稳健”的制度比较。
+
+\subsubsection{目标 1：加权优绩偏离 $J_1$}
+记 $R_{J,i,w}$ 为评委份额 $S_{J,i,w}$ 的名次（1 为最好），$R^{(q)}_{F,i,w}(\theta)$ 为赛制输出名次。用 DCG 式衰减强调头部一致性，定义
+\begin{equation}
+J_1^{(q)}(\theta)=\sum_{w}\sum_{i\in A_w}\frac{1}{\log_2(R_{J,i,w}+1)}\Bigl(R^{(q)}_{F,i,w}(\theta)-R_{J,i,w}\Bigr)^2.
+\label{eq:J1_t4}
+\end{equation}
+$J_1$ 越小，表示越贴近评委对“优绩”的排序，且对高位名次更敏感。
+
+\subsubsection{目标 2：观众剥夺 $J_2$（软失效 + 制度成本）}
+以 Spearman 相关衡量最终排序与观众排序的一致性。记 $R^{(q)}_{V,w}$ 为 $\tilde V^{(q)}_{i,w}$ 诱导的观众名次，定义相关损失
+\[
+L_{corr,w}^{(q)}(\theta)=\frac{1-\rho_{Spearman}\!\left(R^{(q)}_{F,w}(\theta),R^{(q)}_{V,w}\right)}{2}\in[0,1].
+\]
+同时，安全阀的“制度成本”用干预频率衡量：
+\[
+L_{int}(\theta)=\frac{\sum_w \mathrm{Rescue}_w(\theta)}{N_{Total}},
+\]
+其中 $\mathrm{Rescue}_w\in\{0,1\}$ 表示当周是否触发救援，$N_{Total}$ 为有效周切片数。于是
+\begin{equation}
+J_2^{(q)}(\theta)=\sum_w L_{corr,w}^{(q)}(\theta)+\lambda\,L_{int}(\theta),\qquad \lambda=1.0.
+\label{eq:J2_t4}
+\end{equation}
+该定义使“观众对齐”与“裁决介入成本”在同一口径下被同时计入。
+
+\subsubsection{三情景鲁棒聚合}
+对每个目标做“平均性能 + 波动惩罚”的鲁棒聚合：
+\begin{equation}
+\tilde J_k(\theta)=\frac{1}{3}\sum_{q\in\{0,L,U\}}J_k^{(q)}(\theta)
++\tau\Bigl(\max_q J_k^{(q)}(\theta)-\min_q J_k^{(q)}(\theta)\Bigr),\quad k\in\{1,2\},
+\label{eq:robust_agg_t4}
+\end{equation}
+其中 $\tau=0.5$ 表示我们对“对区间波动敏感”的制度施加显式惩罚，从而优先选择更稳健的规则。
+
+\subsection{参数寻优与推荐：帕累托前沿与 Kneedle 拐点}
+
+\subsubsection{可复现搜索}
+在“最小改动”原则下采用离散网格：
+\[
+\alpha_0\in[0,1]\ (\Delta=0.01),\qquad
+\gamma\in\{0,0.05,0.10,\ldots,0.30\},\qquad
+I\in\{0,1\}.
+\]
+对每个 $\theta$ 计算 $(\tilde J_1(\theta),\tilde J_2(\theta))$，筛出非支配解（帕累托前沿），并在前沿上用 Kneedle 算法选取“边际收益递减”的拐点作为推荐制度。
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.98\linewidth]{figures/task4/figure4-1_pareto.pdf}
+\caption{\textbf{Figure T4-2: 帕累托前沿与拐点推荐解。}横轴为鲁棒优绩偏离 $\tilde J_1$，纵轴为鲁棒观众剥夺 $\tilde J_2$。非支配解呈现明显弯折结构；星标为 Kneedle 给出的折中解。}
+\label{fig:t4_pareto}
+\end{figure}
+
+图 \ref{fig:t4_pareto} 的信息可用一句话概括：继续向任一端推进都会迅速恶化另一目标，而拐点解用较小代价换取更大的综合收益，因此适合作为“推荐赛制”。
+
+\subsection{结果与机制解释：推荐制度的折中、稳健与低频干预}
+
+\subsubsection{推荐参数与鲁棒表现}
+在默认偏好 $\tau=0.5,\lambda=1.0$ 下，Kneedle 给出的推荐参数为
+\[
+\boxed{\ \alpha_0=0.35,\ \gamma=0.05,\ I=1\ }.
+\]
+其对应的鲁棒目标值为
+\[
+J_1^{mean}=13900.88,\quad J_1^{range}=25708.75,\quad \tilde J_1=26755.25,
+\qquad
+J_2^{mean}=68.31,\quad J_2^{range}=116.22,\quad \tilde J_2=126.42.
+\]
+这组数值表明：推荐制度并不追求“完全服从评委”或“完全服从观众”，而是在两目标之间取得稳定折中，并对投票区间波动保持更强鲁棒性（range 项不会主导制度选择）。
+
+\subsubsection{与代表性基线的对照}
+为保证解释可读，我们选取四类典型基线：纯观众、纯评委、传统固定权重、推荐制度。表 \ref{tab:task4_baselines} 给出鲁棒聚合指标。
+
+\begin{table}[htbp]
+\centering
+\caption{Task 4 代表性赛制对照（鲁棒目标值）}
+\label{tab:task4_baselines}
+\begin{tabular}{lcccccc}
+\toprule
+方案 & $\alpha_0$ & $\gamma$ & $I$ & $\tilde J_1$ & $\tilde J_2$ & 主要含义 \\
+\midrule
+纯观众极端 & 0.00 & 0.00 & 0 & 32304.18 & 0.00 & 观众对齐最强，优绩偏离最大 \\
+纯评委极端 & 1.00 & 0.00 & 0 & 0.00 & 187.72 & 优绩最一致，观众剥夺最大 \\
+固定权重基线 & 0.40 & 0.00 & 0 & 25858.69 & 130.18 & 线性加权的常见对照 \\
+\textbf{推荐：自适应+安全阀} & \textbf{0.35} & \textbf{0.05} & \textbf{1} & \textbf{26755.25} & \textbf{126.42} & 折中且更稳健 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+对照可得两点结论：（i）推荐制度相对固定权重进一步降低 $\tilde J_2$，而 $\tilde J_1$ 仅小幅上升，符合“拐点解”的边际意义；（ii）相对两端极端，推荐制度显著压缩了“单边最优”所需付出的另一侧代价，因此更符合“可被两端接受”的赛制定位。
+
+\subsubsection{自适应幅度与制度稳定性}
+推荐制度的 $\alpha_w$ 由式 \eqref{eq:alpha_adapt_t4} 给出。基于全体有效周切片统计，
+\[
+\alpha_w\in[0.35,\,0.40],\qquad \mathbb{E}[\alpha_w]=0.3796,\qquad \mathbb{E}[c_w]=0.4072.
+\]
+结合图 \ref{fig:t4_alpha} 可见：自适应权重并未引入“随周摇摆”的不稳定性，而是将校准严格限制在窄区间内，使不确定性只产生温和、可解释的回退。
+
+\subsubsection{安全阀的低频性：把高频裁决改写为罕见例外}
+在推荐参数下，安全阀触发总次数为 $1$，有效周切片数为 $261$，因此总触发率为
+\[
+L_{int}=1/261=0.38\%.
+\]
+进一步按赛季汇总的触发率与最大风险水平如图 \ref{fig:t4_trigger}。现象上，触发几乎总为零，仅在极少数周切片出现越阈风险并触发救援；这意味着规则的常态运行仍由合成得分主导，而评委裁决被约束为\emph{可解释的风险响应}而非常态干预。
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.98\linewidth]{figures/task4/figure4-3_trigger_rate.pdf}
+\caption{\textbf{Figure T4-3: 定向安全阀触发频率与风险水平（按赛季汇总）。}柱形为触发率（左轴），折线为当季最大风险 Z-score（右轴），虚线为阈值 $Z_{th}=1.645$。结果显示触发近乎静默，仅在极少数赛季出现越阈风险并触发。}
+\label{fig:t4_trigger}
+\end{figure}
+
+\subsubsection{名次扰动的量级：多数为小幅调整且随场规模仅温和变化}
+为将 $J_1$ 的“平方偏离”具象化，我们统计 $|\Delta R|=|R_F-R_J|$ 的分布，并考察其与当周在场人数 $N$ 的关系。图 \ref{fig:t4_rankdev} 显示：总体均值为 $2.24$，小场（$N<10$）均值约 $2.07$，大场（$N\ge 10$）均值约 $2.40$。这意味着推荐制度对评委排序的改变通常处于 $1$--$3$ 名的量级，且随场规模增大仅出现温和上升，不呈现系统性失控。
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.98\linewidth]{figures/task4/figure4-4_rank_deviation.pdf}
+\caption{\textbf{Figure T4-4: 不同场规模下的名次扰动分布。}横轴为在场人数 $N$，纵轴为 $|\Delta R|$。箱线图展示分布，折线为均值；整体支持“多数为小幅调整”的结论。}
+\label{fig:t4_rankdev}
+\end{figure}
+
+\subsubsection{观众对齐程度的整体画像（可选图）}
+以每周 Spearman 相关 $\rho$ 描述“观众对齐”更直观。全体周切片上：
+\[
+\mathbb{E}[\rho]=0.389,\quad \mathrm{median}(\rho)=0.476,\quad
+\min(\rho)=-0.561,\quad \max(\rho)=1.000,
+\]
+且 $\rho>0$ 的周占比为 $68.2\%$，$\rho\ge 0.8$ 的周占比为 $34.1\%$。
+如需补充可视化，建议绘制 $\rho$ 的直方图（或按 season 分组箱线图）以呈现“多数同向、少数分歧”的折中结构。
+
+\subsubsection{机制核查：越阈风险并不必然导致干预}
+在样本中，$Z>1.645$ 的条目并非都落在 Bottom-2；安全阀仅对“越阈且位于 Bottom-2”这一交集事件触发。因此可以同时观察到：越阈条目数量不为零，但触发次数仍极低。这一结构正是定向安全阀的设计目标：把干预限定在低概率高风险场景，从而最小化制度成本。
+
+\subsection{小结：可执行、可复现、稳健的最小改动升级}
+
+综上，推荐赛制
+\[
+(\alpha_0,\gamma,I)=(0.35,\,0.05,\,1)
+\]
+在不改变“份额加权合成”主结构的前提下，实现了两点关键升级：其一，自适应权重将投票端不确定性转化为温和且可核验的治理信号；其二，定向安全阀将评委救援从常态裁量收缩为罕见例外，并以确定控制律保证复现性。结合帕累托前沿的拐点结构（图 \ref{fig:t4_pareto}）与基线对照（表 \ref{tab:task4_baselines}），该制度提供了一个在“尊重优绩”与“降低剥夺”之间更稳健的折中方案。

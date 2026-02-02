@@ -1,0 +1,211 @@
+\section{Preparation for Modeling}
+
+This section consolidates model assumptions, notation conventions, and data preprocessing into a single preparatory chapter. Together, they establish a reproducible, identifiable, and analytically unified foundation for subsequent modeling and counterfactual analysis.
+
+We comply with the COMAP contest AI policy for tool use and disclosure\cite{comapAI2025}.
+
+\subsection{Model Assumptions}
+
+To ensure identifiability of the vote inversion, logical validity of counterfactual comparisons, and consistency across seasons, we impose the following assumptions. These assumptions jointly define the statistical structure, decision closure, and temporal treatment of the system and are maintained throughout all analyses.
+
+\subsection*{Sample Independence and Ordinal Stability}
+
+Each contestant--season pair is treated as an independent statistical unit. We do not model popularity carryover or memory effects across seasons. Ties in judge scores or composite rankings are assumed to introduce only limited perturbations and not to systematically affect elimination outcomes. For reproducibility, ties are resolved using a pre-specified deterministic rule (e.g., fixed index or lexicographic order).
+
+This assumption provides the independence required for feasible-solution search, consistency evaluation, and repeated aggregation, under which rare ordinal perturbations are effectively smoothed out.
+
+\subsection*{Closed-Loop Deterministic Decision-Making}
+
+Weekly eliminations are assumed to be fully determined by that week’s judge scores and fan votes under a fixed aggregation rule (rank-based or percent-based). Unrecorded factors such as withdrawals, production intervention, or ad-hoc adjustments are excluded.
+
+This closes the decision loop mathematically, making elimination a deterministic function of observed quantities and enabling vote inversion, within-week mechanism switching, and counterfactual auditing.
+
+\subsection*{Behavioral Invariance}
+
+Contestant performance (proxied by judge scores) and the audience’s latent voting preference are assumed to be behaviorally invariant. Changes in aggregation mechanisms do not retroactively alter contestant performance strategies or induce systematic strategic voting by fans.
+
+This invariance allows outcome differences across mechanisms to be attributed to institutional design rather than endogenous behavioral responses.
+
+\subsection*{Temporal Isolation and Cross-season Independence}
+
+Across seasons, each season constitutes an independent competitive environment without unobserved long-term popularity migration. Within a season, counterfactual analysis is conducted via a \textbf{static cross-sectional audit} on each season--week slice: counterfactual eliminations or mechanism switches are not propagated into subsequent weeks’ participant sets or performance paths.
+
+All quantities are computed independently on observed weekly slices and then aggregated at the season or global level. This design improves identifiability and reproducibility while avoiding additional error from dynamic simulation.
+
+% =================================================
+\subsection{Notations}
+
+\renewcommand{\arraystretch}{1.15}
+\setlength{\LTpre}{6pt}
+\setlength{\LTpost}{6pt}
+
+\begin{longtable}{@{}p{0.20\textwidth}p{0.65\textwidth}p{0.15\textwidth}@{}}
+\caption{Core notations used throughout Tasks 1--4 (and Task 3 modeling).}
+\label{tab:core_notations} \\
+\toprule
+Symbol & Meaning & Notes \\ 
+\midrule
+\endfirsthead
+
+\toprule
+Symbol & Meaning & Notes \\
+\midrule
+\endhead
+
+\midrule
+\multicolumn{3}{r}{\footnotesize Continued on next page.} \\
+\endfoot
+
+\bottomrule
+\endlastfoot
+
+\multicolumn{3}{@{}l}{\textbf{Indices and Sets}} \\ 
+\addlinespace[3pt]
+
+$s,\;w$ & Season index $s$ and week index $w$ (within season). & \\
+
+$i$ & Contestant index. & \\
+
+$\mathcal{A}_{s,w}$ &
+Active contestant set in week $(s,w)$. &
+\textit{Unifies $A_w$, $\mathcal{N}_{s,w}$} \\
+
+$N_{s,w}$ &
+Number of active contestants,
+$N_{s,w}=|\mathcal{A}_{s,w}|$. &
+\textit{Unifies $N_w$} \\
+
+\addlinespace[6pt]
+\multicolumn{3}{@{}l}{\textbf{Judge Scores and Shares}} \\
+\addlinespace[3pt]
+
+$S^{raw}_{i,s,w}$ &
+Raw total judges' score of contestant $i$ in week $(s,w)$. &
+\textit{JudgeSum} \\
+
+$S_{J,i,s,w}$ &
+Within-week judge score share. &
+\textit{JudgePercent} \\
+
+\addlinespace[2pt]
+\multicolumn{3}{@{}l}{\footnotesize
+$
+S_{J,i,s,w}=
+\dfrac{S^{raw}_{i,s,w}}
+{\sum_{k\in\mathcal{A}_{s,w}} S^{raw}_{k,s,w}}
+$
+} \\
+
+\addlinespace[6pt]
+\multicolumn{3}{@{}l}{\textbf{Fan Votes and GLBI}} \\
+\addlinespace[3pt]
+
+$V_{i,s,w}$ &
+True (unobserved) fan-vote share in week $(s,w)$. &
+$\sum_i V_{i,s,w}=1$ \\
+
+$\hat V_{i,s,w}$ &
+GLBI estimate of $V_{i,s,w}$. & \\
+
+$[V^L_{i,s,w},V^U_{i,s,w}]$ &
+Quantile-based uncertainty interval for $V_{i,s,w}$. & \\
+
+$\Omega_{s,w}$ &
+Feasible vote set consistent with observed elimination. &
+Logic filter \\
+
+$K_{s,w}$ &
+Weekly consistency ratio,
+$K_{s,w}=|\Omega_{s,w}|/N$. &
+$K_{s,w}>0$ \\
+
+\addlinespace[6pt]
+\multicolumn{3}{@{}l}{\textbf{Fusion, Ranking, and Evaluation}} \\
+\addlinespace[3pt]
+
+$\alpha$ &
+Judges' weight in score--vote fusion. &
+$\alpha\in[0,1]$ \\
+
+$\mathrm{Score}^{(q)}_{i,s,w}$ &
+Fused score under scenario $q$. &
+Higher = better \\
+
+\addlinespace[2pt]
+\multicolumn{3}{@{}l}{\footnotesize
+$
+\mathrm{Score}^{(q)}_{i,s,w}
+=\alpha_{s,w}S_{J,i,s,w}
++(1-\alpha_{s,w})\tilde V^{(q)}_{i,s,w}
+$
+} \\
+
+$R^J_{i,s,w}$ &
+Rank induced by judges' scores. & $1$ best \\
+
+$R^V_{i,s,w}$ &
+Rank induced by fan votes. & $1$ best \\
+
+$R^{F,(q)}_{i,s,w}$ &
+Final output rank under scenario $q$. & $1$ best \\
+
+$\rho$ &
+Spearman rank correlation. & $[-1,1]$ \\
+
+$\Psi$ &
+Fan-power index,
+$\Psi=\overline{\rho}_{fan}/\overline{\rho}_{judge}$. &
+Descriptor \\
+
+\end{longtable}
+
+% =================================================
+\subsection{Data Preprocessing}
+
+\subsection*{Constructing a Unified Contestant Index}
+
+To track contestants across seasons and weeks while ensuring full reproducibility, each contestant is assigned a unique identifier stored as \texttt{contestant\_id}:
+\[
+    S\{\text{season}\}\_R\{\text{row}\}.
+\]
+Here, \texttt{season} corresponds to the \texttt{season} column in the raw dataset, and \texttt{row} denotes the contestant’s row index within that season’s original table (0-based). This identifier serves as the primary key throughout the paper. Different identifiers may still correspond to the same individual due to stage-name changes or returning appearances; cross-season identity linkage is intentionally not modeled.
+
+\subsection*{Structural Missingness and Zero Values}
+
+Both NaN values and zeros arise from the show’s format and recording rules rather than random noise. We therefore apply a unified, non-imputative treatment.
+
+\subsubsection*{NaN Values}
+
+NaNs occur when a judge does not exist in a given week (e.g., a missing fourth judge) or when the show did not air in that week. These entries are treated as structural missingness and are excluded from computations without interpolation or imputation.
+
+\subsubsection*{Zero Values}
+
+Once a contestant is eliminated, all subsequent weekly judge scores are recorded as zero. Accordingly, if a contestant’s total judge score equals zero in week $w$, the contestant is classified as not participating in that week and labeled as eliminated. This classification exactly matches the \texttt{results} field in the raw data.
+
+\subsubsection*{Other Anomalies}
+
+No additional systematic anomalies were found beyond NaNs and post-elimination zeros; no further corrections are applied.
+
+\subsection*{Standardizing Judge Scores}
+
+Historically, the show has combined judges’ scores with fan votes using either rank-based or percent-based schemes. To unify the analytical interface and support counterfactual comparisons, we compute both within-week judge ranks and judge percents for all contestants still in competition.
+
+Let $A_w$ denote the set of active contestants in week $w$, and let $\mathrm{JudgeSum}_{i,w}$ be contestant $i$’s total judge score in that week. We define:
+
+\begin{enumerate}
+    \item \textbf{Within-week judge rank}
+          \[
+              \mathrm{JudgeRank}_{i,w}
+              = \mathrm{rank}\!\left(-\mathrm{JudgeSum}_{i,w}\right),
+              \quad i \in A_w,
+          \]
+          where dense ranking is used and ties receive the same rank.
+
+    \item \textbf{Within-week judge percent}
+          \[
+              \mathrm{JudgePercent}_{i,w}
+              = \frac{\mathrm{JudgeSum}_{i,w}}{\sum_{k \in A_w} \mathrm{JudgeSum}_{k,w}}.
+          \]
+\end{enumerate}
+
+These standardized measures allow reconstruction of both historical aggregation rules under a single preprocessing pipeline and provide consistent inputs for subsequent modeling, mechanism comparison, and robustness analysis.
